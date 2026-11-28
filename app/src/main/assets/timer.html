@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a sports stopwatch: bold, confident, nothing extra.
+   IDEA: a stopwatch face on a coloured field; the field colour tells you the mode.
+   PICTURE: a big ring dial; the ring fills (count up) or empties (count down), with alert dots on it.
+   COLOUR and TYPE: lemon #ffd23f for count up, coral #ff6a3d for count down, ink #141414; Barlow Condensed digits, Barlow text.
+   LAYOUT: mode switch, then the dial and controls on the colour band; settings below in two cards. */
+:root{color-scheme:light dark;--up:#ffd23f;--down:#ff6a3d;--acc:var(--up);
+--bg:light-dark(#ffffff,#0e0e0f);--ink:light-dark(#141414,#f2f1ee);--mute:light-dark(#5b5955,#a5a39e);
+--line:light-dark(#e4e1da,#2b2b2e);--card:light-dark(#f6f5f2,#18181a);
+--band:light-dark(var(--acc),#141415);--bink:light-dark(#141414,#f2f1ee);
+--track:light-dark(rgba(20,20,20,.15),rgba(255,255,255,.1));--prog:light-dark(#141414,var(--acc));
+--solid:light-dark(#141414,var(--acc));--solidink:light-dark(var(--acc),#141414);
+--soft:light-dark(rgba(20,20,20,.1),rgba(255,255,255,.08))}
+:root[data-mode=down]{--acc:var(--down)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}
+.top{background:var(--band);color:var(--bink);transition:background-color .5s ease}
+.top :focus-visible{outline-color:var(--bink)}
+.wrap{max-width:1040px;margin:0 auto}
+.head{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+h1{margin:0;font:700 clamp(32px,5vw,44px)/1.05 "Barlow Condensed",sans-serif}
+.switch{position:relative;display:grid;grid-template-columns:1fr 1fr;width:min(100%,340px);padding:4px;border-radius:999px;background:var(--soft)}
+.thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:var(--solid);transition:transform .45s cubic-bezier(.6,.05,.25,1.15),background-color .5s}
+:root[data-mode=down] .thumb{transform:translateX(100%)}
+.switch button{position:relative;z-index:1;min-height:46px;border:0;background:none;border-radius:999px;font-weight:600;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;transition:color .3s}
+.switch button[aria-selected=true]{color:var(--solidink)}
+.switch button::after{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:0;transition:opacity .3s}
+.switch button.live::after{opacity:1;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.stage{display:grid;justify-items:center;gap:22px;margin-top:clamp(18px,3vw,30px)}
+.dial{position:relative;width:min(100%,400px,56vh);min-width:240px;aspect-ratio:1;touch-action:pan-y;user-select:none}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.trk{fill:none;stroke:var(--track);stroke-width:14}
+.prg{fill:none;stroke:var(--prog);stroke-width:14;stroke-linecap:round;transition:stroke-dashoffset .12s linear,stroke .5s}
+.swap .prg{transition:stroke-dashoffset .6s cubic-bezier(.6,.05,.25,1),stroke .5s}
+.mk{fill:var(--band);stroke:var(--prog);stroke-width:3;transition:fill .3s,r .3s}
+.mk.hit{fill:var(--prog)}
+.mk.next{r:10}
+.face{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:2px}
+.time{font:600 clamp(64px,17vw,120px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.time.long{font-size:clamp(50px,13vw,92px)}
+.sub{font-size:17px;font-weight:600;opacity:.75}
+.nxt{font-size:14px;opacity:.7;max-width:16em;margin:6px auto 0;min-height:1.4em}
+.swap .face{animation:slide .5s cubic-bezier(.6,.05,.25,1)}
+@keyframes slide{0%{opacity:0;transform:translateX(var(--dir,24px))}100%{opacity:1;transform:none}}
+.flash{animation:pulse .9s ease}
+@keyframes pulse{20%{transform:scale(1.035)}45%{transform:scale(.99)}100%{transform:none}}
+.ctl{display:flex;align-items:center;gap:18px}
+.round{width:58px;height:58px;border-radius:50%;border:2px solid currentColor;background:none;display:grid;place-items:center;opacity:.85}
+.round:hover{opacity:1;background:var(--soft)}
+.round svg{width:24px;height:24px}
+.play{min-width:168px;height:72px;border:0;border-radius:999px;background:var(--solid);color:var(--solidink);font:700 24px/1 "Barlow Condensed",sans-serif;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 28px;transition:transform .15s,background-color .5s}
+.play:active{transform:scale(.96)}
+.play svg{width:22px;height:22px}
+#mute .off,#mute.muted .on{display:none}#mute.muted .off{display:block}
+.hush{min-height:48px;padding:0 22px;border-radius:999px;border:2px solid currentColor;background:var(--bg);color:var(--ink);font-weight:700;display:flex;align-items:center;gap:10px;animation:wob 1s ease-in-out infinite}
+.hush[hidden]{display:none}
+.hush i{width:10px;height:10px;border-radius:2px;background:currentColor}
+@keyframes wob{50%{transform:scale(1.05)}}
+.wide{grid-column:1/-1}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px}
+.sgrid h3{margin:0 0 8px;font-size:15px;font-weight:700}
+.sgrid .chips{margin-top:0}
+.chip .pv{display:inline-block;width:0;height:0;border-left:8px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent;margin-right:8px;opacity:.6}
+.vol{display:flex;align-items:center;gap:12px;min-height:44px}
+.vol input{flex:1;accent-color:var(--ink);height:28px}
+.vol output{font-weight:700;font-variant-numeric:tabular-nums;width:3em;text-align:right}
+.pill{min-height:44px;padding:0 18px;border-radius:999px;border:2px solid currentColor;background:none;font-weight:600;opacity:.85}
+.pill[hidden]{display:none}
+.pill[aria-pressed=false]{opacity:.6;border-style:dashed}
+.keys{font-size:13px;opacity:.65;margin:0;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}
+.card{background:var(--card);border-radius:22px;padding:clamp(18px,3vw,26px)}
+h2{margin:0 0 4px;font:700 26px/1.1 "Barlow Condensed",sans-serif}
+.hint{margin:0 0 16px;color:var(--mute);font-size:15px}
+.tin{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.tin label{display:grid;gap:2px;font-size:13px;color:var(--mute);font-weight:600}
+.num{width:3.3em;font:600 40px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:4px 10px;text-align:center}
+.num.sm{font-size:28px;width:3em}
+.num:focus{border-color:var(--ink);outline:none}
+.colon{font:600 36px/1.4 "Barlow Condensed",sans-serif;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip{min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--line);background:var(--bg);font-weight:600;white-space:nowrap}
+.chip:hover{border-color:var(--ink)}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn{min-height:46px;padding:0 20px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);font-weight:700}
+.ghost{min-height:44px;padding:0 14px;border-radius:999px;border:0;background:none;color:var(--mute);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.alist{list-style:none;margin:0 0 16px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.al{display:flex;align-items:center;gap:2px;padding-left:16px;border-radius:999px;background:var(--bg);border:2px solid var(--line);font:600 20px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;transition:opacity .3s}
+.al small{font:500 13px Barlow,sans-serif;color:var(--mute);margin-left:4px}
+.al.hit{background:var(--soft);border-color:transparent}
+.al.out{opacity:.45}
+.al button{width:44px;height:44px;border:0;background:none;border-radius:50%;font-size:22px;line-height:1;color:var(--mute)}
+.al button:hover{color:var(--ink)}
+.empty{color:var(--mute);font-size:15px;padding:10px 0}
+.err{color:light-dark(#b42318,#ff8a7a);font-size:14px;min-height:1.4em;margin:6px 0 0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.row span{font-size:14px;color:var(--mute);font-weight:600;margin-right:4px}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translate(-50%,140%);background:var(--ink);color:var(--bg);padding:14px 22px;border-radius:16px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:transform .35s cubic-bezier(.6,.05,.25,1.2);z-index:9;max-width:calc(100% - 32px);text-align:center}
+.toast.show{transform:translate(-50%,0)}
+@media(max-width:600px){.head{justify-content:center;text-align:center}.switch{width:100%}.ctl{gap:14px}.play{min-width:140px}.keys{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band top">
+  <div class="wrap">
+    <div class="head">
+      <h1>Timer</h1>
+      <div class="switch" role="tablist" aria-label="Timer mode">
+        <span class="thumb"></span>
+        <button id="tab-up" role="tab" aria-selected="true">Count up</button>
+        <button id="tab-down" role="tab" aria-selected="false">Count down</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="dial" id="dial">
+        <svg viewBox="0 0 320 320" aria-hidden="true">
+          <circle class="trk" cx="160" cy="160" r="140"/>
+          <circle class="prg" id="prog" cx="160" cy="160" r="140" transform="rotate(-90 160 160)"/>
+          <g id="marks"></g>
+        </svg>
+        <div class="face" aria-live="off">
+          <div class="time" id="time">0:00</div>
+          <div class="sub" id="sub">of 10:00</div>
+          <div class="nxt" id="nxt"></div>
+        </div>
+      </div>
+      <div class="ctl">
+        <button class="round" id="reset" aria-label="Reset" title="Reset (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+        <button class="play" id="play"><svg id="pi" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span id="pl">Start</span></button>
+        <button class="round" id="mute" aria-label="Mute sounds" title="Sound on/off"><svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
+      </div>
+      <button class="hush" id="hush" type="button" hidden><i></i>Stop sound</button>
+      <button class="pill" id="mbt" type="button" aria-pressed="true" hidden>Menu bar time: On</button>
+      <p class="keys">Space: start/pause · R: reset · M: switch mode · Esc: stop sound · or swipe the dial</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap grid">
+    <div class="card">
+      <h2 id="tgtTitle">Count up to</h2>
+      <p class="hint" id="tgtHint">The timer counts from 0:01 up to this time, then chimes.</p>
+      <div class="tin">
+        <label>Minutes<input class="num" id="tm" type="number" inputmode="numeric" min="0" max="999"></label>
+        <span class="colon">:</span>
+        <label>Seconds<input class="num" id="ts" type="number" inputmode="numeric" min="0" max="59"></label>
+      </div>
+      <div class="chips" id="presets"></div>
+    </div>
+    <div class="card">
+      <h2>Sound alerts</h2>
+      <p class="hint" id="alHint">A chime plays when the timer reaches each of these times.</p>
+      <ul class="alist" id="alist"></ul>
+      <form class="tin" id="addForm" novalidate>
+        <label>Min<input class="num sm" id="am" type="number" inputmode="numeric" min="0" max="999" placeholder="0"></label>
+        <span class="colon">:</span>
+        <label>Sec<input class="num sm" id="as" type="number" inputmode="numeric" min="0" max="59" placeholder="00"></label>
+        <button class="btn" type="submit">Add alert</button>
+      </form>
+      <p class="err" id="err" role="status"></p>
+      <div class="row" id="quick"><span>Quick fill:</span></div>
+      <div class="row"><button class="ghost" id="clear" type="button">Clear all alerts</button></div>
+    </div>
+    <div class="card wide">
+      <h2>Sounds</h2>
+      <p class="hint">Tap a sound to choose it and hear a short preview. Sounds ring for the length you pick; the finish rings 3 seconds longer. Tap Stop sound or press Esc to silence it.</p>
+      <div class="sgrid">
+        <div><h3>Alert sound</h3><div class="chips" id="sAlert"></div></div>
+        <div><h3>Finish sound</h3><div class="chips" id="sEnd"></div></div>
+        <div><h3>Ring for</h3><div class="chips" id="sLen"></div>
+          <h3 style="margin-top:18px">Volume</h3><label class="vol"><input id="sVol" type="range" min="0" max="100" step="5" aria-label="Volume"><output id="sVolO"></output></label>
+          <div class="row"><button class="btn" id="test" type="button">Play alert now</button></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), root=document.documentElement;
+const C=2*Math.PI*140, KEY='timer-cfg-v1';
+const defSnd={alert:'chime',end:'bell',len:5,vol:.8};
+const def={up:{target:600,alerts:[120,300,480]},down:{target:300,alerts:[60]}};
+const AND=window.AndroidTimer||null; // set when running inside the Android app
+let saved={};try{saved=window.__savedCfg||(AND&&JSON.parse(AND.getCfg()||'null'))||JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const MB=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.mb; // set when running inside the Mac app
+const post=o=>{try{MB&&MB.postMessage(o)}catch(e){}};
+const ok=o=>o&&typeof o.target==='number'&&o.target>0&&Array.isArray(o.alerts);
+const cfg={muted:!!saved.muted,snd:{...defSnd,...(saved.snd||{})},up:ok(saved.up)?saved.up:def.up,down:ok(saved.down)?saved.down:def.down};
+let mode=saved.mode==='down'?'down':'up';
+const T={};for(const k of ['up','down'])T[k]={elapsed:0,start:null,fired:new Set(),done:false};
+let mbShown=window.__mbShown!==undefined?window.__mbShown!==false:saved.show!==false;
+const save=()=>{const j=JSON.stringify({...cfg,mode,show:mbShown});try{localStorage.setItem(KEY,j)}catch(e){}post({cfg:j});if(AND)try{AND.saveCfg(j)}catch(e){}};
+const p2=n=>String(n).padStart(2,'0');
+const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?h+':'+p2(m)+':'+p2(x):m+':'+p2(x)};
+const el=k=>Math.min(cfg[k].target,T[k].elapsed+(T[k].start?(Date.now()-T[k].start)/1000:0));
+const trig=(k,a)=>k==='up'?a:cfg[k].target-a; // elapsed seconds at which alert a fires
+
+/* sound */
+let ac,cur=null,hushT;
+const audio=()=>{try{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(A)ac=new A()}if(ac&&ac.state==='suspended')ac.resume()}catch(e){}return ac};
+// one note: f = pitch, t = start offset (s), d = decay, v = level, parts = [ratio, level] overtones
+function note(out,f,t,d,v,type='sine',parts=[[2,.18]]){const a=ac,n=a.currentTime+t,g=a.createGain();
+  g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(v,n+.008);g.gain.exponentialRampToValueAtTime(.0001,n+d);g.connect(out);
+  [[1,1],...parts].forEach(([r,l])=>{const o=a.createOscillator(),og=a.createGain();o.type=r===1?type:'sine';o.frequency.value=f*r;og.gain.value=l;o.connect(og).connect(g);o.start(n);o.stop(n+d+.05)})}
+function sweep(out,f1,f2,t,d,v){const a=ac,n=a.currentTime+t,o=a.createOscillator(),g=a.createGain();o.type='triangle';
+  o.frequency.setValueAtTime(f1,n);o.frequency.exponentialRampToValueAtTime(f2,n+d*.85);
+  g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(v,n+.05);g.gain.setValueAtTime(v,n+d*.8);g.gain.linearRampToValueAtTime(0,n+d);
+  o.connect(g).connect(out);o.start(n);o.stop(n+d+.05)}
+// each sound: a cycle length (s) and what plays in one cycle, starting at t
+const SOUNDS={
+  chime:{name:'Chime',cyc:1.3,play:(o,t)=>{note(o,880,t,.8,.32);note(o,1318.5,t+.18,1.1,.3)}},
+  bell:{name:'Bell',cyc:1.8,play:(o,t,i)=>note(o,i%2?523.25:659.25,t,2.4,.34,'sine',[[2.76,.32],[5.4,.12],[8.9,.05]])},
+  marimba:{name:'Marimba',cyc:1.2,play:(o,t)=>[523.25,659.25,783.99,1046.5].forEach((f,j)=>note(o,f,t+j*.11,.45,.3,'sine',[[4,.12]]))},
+  beep:{name:'Digital beep',cyc:1,play:(o,t)=>{for(let j=0;j<4;j++)note(o,2093,t+j*.12,.08,.12,'square',[])}},
+  rising:{name:'Rising alarm',cyc:.9,play:(o,t)=>sweep(o,620,1240,t,.8,.22)},
+  hero:{name:'Hero (Mac)',native:'Hero',cyc:.8},
+  gong:{name:'Gong',cyc:2.5,play:(o,t)=>note(o,98,t,3.4,.5,'sine',[[2.1,.35],[2.9,.25],[4.2,.12],[5.6,.06]])}
+};
+if(!SOUNDS[cfg.snd.alert])cfg.snd.alert='chime';if(!SOUNDS[cfg.snd.end])cfg.snd.end='bell';
+if(!(cfg.snd.len>=5))cfg.snd.len=5;if(!(cfg.snd.vol>=0&&cfg.snd.vol<=1))cfg.snd.vol=.8;
+function stopRing(){if(!cur)return;const {g,native}=cur;cur=null;if(native){if(AND)AND.stopSound();else post({stopSound:true});clearTimeout(hushT);$('#hush').hidden=true;return}try{g.gain.cancelScheduledValues(ac.currentTime);g.gain.setTargetAtTime(0,ac.currentTime,.03);setTimeout(()=>g.disconnect(),200)}catch(e){}
+  clearTimeout(hushT);$('#hush').hidden=true}
+function ring(id,len,force){if(cfg.muted&&!force)return;stopRing();
+  const pick=SOUNDS[id]&&(!SOUNDS[id].native||MB)?SOUNDS[id]:SOUNDS.chime;
+  if(pick.native||AND){if(AND)AND.ring(Object.keys(SOUNDS).find(k=>SOUNDS[k]===pick),len,cfg.snd.vol);else post({sound:pick.native,len,vol:cfg.snd.vol,every:pick.cyc});const me={native:true};cur=me;$('#hush').hidden=false;
+    hushT=setTimeout(()=>{if(cur===me){cur=null;$('#hush').hidden=true}},len*1000+1500);return}
+  const a=audio();if(!a)return;
+  const s=pick,g=a.createGain(),n=a.currentTime;g.gain.setValueAtTime(cfg.snd.vol,n);
+  g.gain.setValueAtTime(cfg.snd.vol,n+len-.6);g.gain.linearRampToValueAtTime(0,n+len);g.connect(a.destination);
+  for(let t=0,i=0;t<len-.3;t+=s.cyc,i++)s.play(g,t,i);
+  cur={g};$('#hush').hidden=false;hushT=setTimeout(()=>{if(cur&&cur.g===g){cur=null;g.disconnect();$('#hush').hidden=true}},len*1000+300)}
+const chime=(kind,force)=>{const id=kind==='alert'?cfg.snd.alert:cfg.snd.end,len=kind==='alert'?cfg.snd.len:cfg.snd.len+3;
+  if(AND&&!force){if(cfg.muted)return;const me={native:true};cur=me;$('#hush').hidden=false;clearTimeout(hushT); // the Android service plays it
+    hushT=setTimeout(()=>{if(cur===me){cur=null;$('#hush').hidden=true}},len*1000+1500);return}
+  ring(id,len,force)};
+
+/* toast + flash */
+let tt;
+function notify(k,msg,end){
+  const t=$('#toast');t.textContent=(k!==mode?(k==='up'?'Count up: ':'Countdown: '):'')+msg;t.classList.add('show');
+  clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),end?4500:2600);
+  if(k===mode){const d=$('#dial');d.classList.remove('flash');void d.offsetWidth;d.classList.add('flash')}
+  try{navigator.vibrate&&navigator.vibrate(end?[200,90,200,90,400]:[160])}catch(e){}
+}
+
+/* engine */
+function check(){
+  for(const k of ['up','down']){const t=T[k],c=cfg[k];if(!t.start)continue;const e=el(k);let rang=false;
+    for(const a of c.alerts){if(a>=c.target||t.fired.has(a))continue;
+      if(e>=trig(k,a)){t.fired.add(a);if(!rang){chime('alert');rang=true}notify(k,k==='up'?fmt(a)+' reached':fmt(a)+' left')}}
+    if(e>=c.target){t.elapsed=c.target;t.start=null;t.done=true;chime('end');notify(k,k==='up'?'Reached '+fmt(c.target)+'!':'Time’s up!',true);renderList()}
+  }
+  render();
+}
+function start(k){const t=T[k];audio();if(t.done||el(k)>=cfg[k].target)reset(k);
+  for(const a of cfg[k].alerts)if(el(k)>trig(k,a))t.fired.add(a); // skip alerts already behind us
+  t.start=Date.now();render()}
+function pause(k){const t=T[k];t.elapsed=el(k);t.start=null;render()}
+function reset(k){Object.assign(T[k],{elapsed:0,start:null,fired:new Set(),done:false});render();renderList()}
+const toggle=()=>T[mode].start?pause(mode):start(mode);
+
+/* rendering */
+function renderMarks(){const c=cfg[mode];
+  $('#marks').innerHTML=c.alerts.filter(a=>a>0&&a<c.target).map(a=>{const th=a/c.target*2*Math.PI-Math.PI/2;
+    return `<circle class="mk" data-a="${a}" r="8" cx="${(160+140*Math.cos(th)).toFixed(2)}" cy="${(160+140*Math.sin(th)).toFixed(2)}"/>`}).join('')}
+let lastHit='';
+function render(){
+  const c=cfg[mode],t=T[mode],e=el(mode),up=mode==='up';
+  const shown=up?Math.floor(e+1e-6):Math.ceil(c.target-e-1e-6);
+  const time=$('#time');time.textContent=fmt(shown);time.classList.toggle('long',c.target>=3600);
+  const frac=Math.max(0,Math.min(1,up?e/c.target:(c.target-e)/c.target));
+  $('#prog').style.strokeDashoffset=C*(1-frac);
+  $('#sub').textContent=up?'of '+fmt(c.target):'left of '+fmt(c.target);
+  const pend=c.alerts.filter(a=>a<c.target&&!t.fired.has(a)&&trig(mode,a)>=e-1e-6).sort((a,b)=>trig(mode,a)-trig(mode,b));
+  let n='';
+  if(t.done)n=up?'Done. Tap Restart to go again':'Time’s up. Tap Restart';
+  else if(!c.alerts.some(a=>a<c.target))n='No sound alerts set';
+  else if(pend.length){const a=pend[0];n=`Next chime at ${fmt(a)}${up?'':' left'} · in ${fmt(Math.ceil(trig(mode,a)-e))}`}
+  else n='All alerts played';
+  $('#nxt').textContent=n;
+  const running=!!t.start,started=e>0&&!t.done;
+  $('#pl').textContent=running?'Pause':t.done?'Restart':started?'Resume':'Start';
+  $('#pi').innerHTML=running?'<rect x="6" y="4.5" width="4.2" height="15" rx="1"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1"/>':'<path d="M7 4.5v15l13-7.5z"/>';
+  const hitKey=[...t.fired].join()+'|'+(pend[0]??'');
+  if(hitKey!==lastHit){lastHit=hitKey;
+    document.querySelectorAll('.mk').forEach(m=>{const a=+m.dataset.a;m.classList.toggle('hit',t.fired.has(a)||trig(mode,a)<e-1e-6);m.classList.toggle('next',a===pend[0])});
+    document.querySelectorAll('.al').forEach(li=>li.classList.toggle('hit',t.fired.has(+li.dataset.a)))}
+  for(const k of ['up','down'])$('#tab-'+k).classList.toggle('live',!!T[k].start&&k!==mode);
+  const r=['up','down'].find(k=>T[k].start);
+  document.title=r?(r==='up'?fmt(Math.floor(el(r))):fmt(Math.ceil(cfg[r].target-el(r))))+' · Timer':'Timer';
+  if(MB){const k=T[mode].start?mode:(r||mode),tk=T[k],ek=el(k),o=k==='up'?'down':'up';
+    const txt=tk.done?(k==='up'?'Done':'Time’s up'):fmt(k==='up'?Math.floor(ek+1e-6):Math.ceil(cfg[k].target-ek-1e-6));
+    const st=tk.start?'running':tk.done?'done':ek>0?'paused':'idle',title=txt+(T[o].start?' •':''),key=title+st+k;
+    if(key!==lastPost){lastPost=key;post({title,mode:k,state:st})}}
+  syncAndroid();
+}
+let lastPost='',lastSync='';
+const stateObj=()=>({mode,muted:cfg.muted,show:mbShown,snd:cfg.snd,clocks:Object.fromEntries(['up','down'].map(k=>[k,{target:cfg[k].target,alerts:cfg[k].alerts,fired:[...T[k].fired],elapsed:T[k].elapsed,start:T[k].start||0,done:T[k].done}]))});
+function syncAndroid(){if(!AND)return;const st=JSON.stringify(stateObj());if(st!==lastSync){lastSync=st;try{AND.state(st)}catch(e){}}}
+function renderList(){const c=cfg[mode],up=mode==='up',t=T[mode];
+  const list=[...c.alerts].sort((a,b)=>a-b);
+  $('#alist').innerHTML=list.length?list.map(a=>`<li class="al${a>=c.target?' out':''}${t.fired.has(a)?' hit':''}" data-a="${a}">${fmt(a)}${up?'':'<small>left</small>'}${a>=c.target?'<small>past end</small>':''}<button type="button" data-del="${a}" aria-label="Remove ${fmt(a)} alert">×</button></li>`).join(''):'<li class="empty">No alerts yet. Add a time below.</li>';
+  lastHit='';renderMarks();render()}
+const presets=[1,3,5,10,15,20,30,45,60];
+function renderSettings(){const c=cfg[mode],up=mode==='up';
+  $('#tgtTitle').textContent=up?'Count up to':'Count down from';
+  $('#tgtHint').textContent=up?'The timer counts from 0:01 up to this time, then chimes.':'The timer counts down from this time to zero, then chimes.';
+  $('#alHint').textContent=up?'A chime plays when the timer reaches each of these times.':'A chime plays when this much time is left.';
+  $('#tm').value=Math.floor(c.target/60);$('#ts').value=p2(c.target%60);
+  $('#presets').innerHTML=presets.map(m=>`<button class="chip${c.target===m*60?' on':''}" data-p="${m}" type="button">${m} min</button>`).join('');
+  $('#quick').innerHTML='<span>Quick fill:</span>'+[1,2,5,10].filter(m=>m*60<c.target).map(m=>`<button class="chip" data-q="${m}" type="button">every ${m} min</button>`).join('')||'';
+  $('#err').textContent='';renderList()}
+function setMode(k,fromSwipe){if(k===mode)return;const prev=mode;mode=k;root.dataset.mode=k;
+  for(const x of ['up','down'])$('#tab-'+x).setAttribute('aria-selected',x===k);
+  const d=$('#dial');d.style.setProperty('--dir',k==='down'?'28px':'-28px');d.classList.remove('swap');void d.offsetWidth;d.classList.add('swap');
+  clearTimeout(d._t);d._t=setTimeout(()=>d.classList.remove('swap'),650);
+  renderSettings();save()}
+
+/* settings events */
+function setTarget(sec){sec=Math.max(1,Math.min(999*60+59,Math.round(sec)||0));cfg[mode].target=sec;save();renderSettings()}
+const readTarget=()=>setTarget((+$('#tm').value||0)*60+Math.min(59,+$('#ts').value||0));
+$('#tm').addEventListener('change',readTarget);$('#ts').addEventListener('change',readTarget);
+$('#presets').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)setTarget(+b.dataset.p*60)});
+function addAlert(a,quiet){const c=cfg[mode];
+  if(!(a>0))return quiet||($('#err').textContent='Enter a time above 0:00.');
+  if(a>=c.target)return quiet||($('#err').textContent=`Pick a time before ${fmt(c.target)}${mode==='up'?' (your target)':''}.`);
+  if(c.alerts.includes(a))return quiet||($('#err').textContent=fmt(a)+' is already on the list.');
+  c.alerts.push(a);c.alerts.sort((x,y)=>x-y);
+  if(T[mode].start||el(mode)>0){if(el(mode)>trig(mode,a))T[mode].fired.add(a)}
+  if(!quiet){$('#err').textContent='';$('#am').value='';$('#as').value='';save();renderList()}}
+$('#addForm').addEventListener('submit',e=>{e.preventDefault();addAlert((+$('#am').value||0)*60+Math.min(59,+$('#as').value||0));$('#am').focus()});
+$('#alist').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const a=+b.dataset.del;cfg[mode].alerts=cfg[mode].alerts.filter(x=>x!==a);T[mode].fired.delete(a);save();renderList()});
+$('#quick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;const s=+b.dataset.q*60;let n=0;
+  for(let a=s;a<cfg[mode].target&&n<60;a+=s,n++)addAlert(a,true);save();renderList()});
+$('#clear').addEventListener('click',()=>{cfg[mode].alerts=[];T[mode].fired.clear();save();renderList()});
+$('#test').addEventListener('click',()=>chime('alert',true));
+
+
+/* sound settings */
+function renderSounds(){const sn=cfg.snd,ch=(k,sel)=>Object.entries(SOUNDS).filter(([,o])=>!o.native||MB).map(([id,o])=>`<button class="chip${id===sel?' on':''}" type="button" data-${k}="${id}" aria-pressed="${id===sel}"><span class="pv"></span>${o.name}</button>`).join('');
+  $('#sAlert').innerHTML=ch('sa',sn.alert);$('#sEnd').innerHTML=ch('se',sn.end);
+  $('#sLen').innerHTML=[5,8,10,15,30].map(l=>`<button class="chip${l===sn.len?' on':''}" type="button" data-sl="${l}">${l} sec</button>`).join('');
+  $('#sVol').value=Math.round(sn.vol*100);$('#sVolO').textContent=Math.round(sn.vol*100)+'%'}
+$('#sAlert').addEventListener('click',e=>{const b=e.target.closest('[data-sa]');if(!b)return;cfg.snd.alert=b.dataset.sa;save();renderSounds();ring(cfg.snd.alert,2.6,true)});
+$('#sEnd').addEventListener('click',e=>{const b=e.target.closest('[data-se]');if(!b)return;cfg.snd.end=b.dataset.se;save();renderSounds();ring(cfg.snd.end,2.6,true)});
+$('#sLen').addEventListener('click',e=>{const b=e.target.closest('[data-sl]');if(!b)return;cfg.snd.len=+b.dataset.sl;save();renderSounds()});
+$('#sVol').addEventListener('input',e=>{cfg.snd.vol=+e.target.value/100;$('#sVolO').textContent=e.target.value+'%';if(cur&&cur.g)cur.g.gain.setValueAtTime(cfg.snd.vol,ac.currentTime);save()});
+$('#hush').addEventListener('click',stopRing);
+
+/* controls */
+$('#play').addEventListener('click',toggle);
+$('#reset').addEventListener('click',()=>{stopRing();reset(mode)});
+const setMute=m=>{cfg.muted=m;$('#mute').classList.toggle('muted',m);$('#mute').setAttribute('aria-label',m?'Unmute sounds':'Mute sounds');save()};
+$('#mute').addEventListener('click',()=>{setMute(!cfg.muted);if(cfg.muted)stopRing()});
+$('#tab-up').addEventListener('click',()=>setMode('up'));
+$('#tab-down').addEventListener('click',()=>setMode('down'));
+document.addEventListener('keydown',e=>{if(e.target.matches('input')||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==='Escape')stopRing();else if(e.code==='Space'){e.preventDefault();toggle()}else if(e.key==='r'||e.key==='R')reset(mode);else if(e.key==='m'||e.key==='M')setMode(mode==='up'?'down':'up')});
+let sx=null,sy=0;const dial=$('#dial');
+dial.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});
+dial.addEventListener('pointerup',e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.3)setMode(dx<0?'down':'up')});
+
+/* Mac app bridge */
+const renderMB=()=>{const b=$('#mbt');b.hidden=!(MB||AND);b.textContent=(AND?'Time in notification: ':'Menu bar time: ')+(mbShown?'On':'Off');b.setAttribute('aria-pressed',mbShown)};
+$('#mbt').addEventListener('click',()=>{mbShown=!mbShown;post({showTime:mbShown});save();renderMB();render()});
+window.__fromNative=json=>{let o;try{o=JSON.parse(json)}catch(e){return}if(!o||!o.clocks)return;
+  for(const k of ['up','down']){const c=o.clocks[k];if(!c)continue;Object.assign(T[k],{elapsed:+c.elapsed||0,start:c.start||null,done:!!c.done,fired:new Set(c.fired||[])})}
+  lastSync=JSON.stringify(stateObj());lastHit='';renderList()};
+window.__resync=()=>{if(!AND)return;try{const s=AND.getState();if(s)__fromNative(s)}catch(e){}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)__resync()});
+window.__tick=check;
+window.__native={toggle:()=>{toggle()},reset:()=>{stopRing();reset(mode)},setMode:k=>setMode(k),setMB:v=>{mbShown=!!v;renderMB()}};
+
+/* boot */
+$('#prog').style.strokeDasharray=C;
+root.dataset.mode=mode;
+for(const x of ['up','down'])$('#tab-'+x).setAttribute('aria-selected',x===mode);
+__resync();setMute(cfg.muted);renderSettings();renderSounds();renderMB();
+setInterval(check,100);
+}
+</script>
+</body>
+</html>
